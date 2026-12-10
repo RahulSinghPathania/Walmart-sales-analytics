@@ -4,19 +4,24 @@ Usage:  python train.py
 Input:  Walmart_Sales.csv (same folder)
 Output: walmart_model.joblib (used by app.py)
 """
+from pathlib import Path
+
+import joblib
 import numpy as np
 import pandas as pd
-import joblib
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, r2_score
 
-CSV = "Walmart_Sales.csv"
+BASE_DIR = Path(__file__).resolve().parent
+CSV = BASE_DIR / "Walmart_Sales.csv"
+MODEL_PATH = BASE_DIR / "walmart_model.joblib"
 FEATURES = ["Store", "Holiday_Flag", "Temperature", "Fuel_Price", "CPI", "Unemployment", "Month", "Week"]
 
 
 def prepare(df):
     df = df.copy()
-    df["Date"] = pd.to_datetime(df["Date"], format="%d-%m-%Y")
+    df["Date"] = pd.to_datetime(df["Date"], format="%d-%m-%Y", errors="coerce")
+    df = df.dropna(subset=["Date"])
     df["Month"] = df["Date"].dt.month
     df["Week"] = df["Date"].dt.isocalendar().week.astype(int)
     return df
@@ -42,6 +47,5 @@ print(f"  MAPE: {mape:.1f}%")
 
 # Final model: retrain on all data for forecasts
 final = new_model().fit(df[FEATURES], df["Weekly_Sales"])
-joblib.dump({"model": final, "features": FEATURES, "mape": round(mape, 1)},
-            "walmart_model.joblib", compress=3)
-print("Saved walmart_model.joblib")
+joblib.dump({"model": final, "features": FEATURES, "mape": round(mape, 1)}, MODEL_PATH, compress=3)
+print(f"Saved {MODEL_PATH.name}")
