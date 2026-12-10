@@ -1,0 +1,172 @@
+"""Walmart Sales Analytics - Streamlit app.
+
+Run:  streamlit run app.py
+Needs: Walmart_Sales.csv and walmart_model.joblib in the same folder.
+"""
+import calendar
+from pathlib import Path
+
+import joblib
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+st.set_page_config(page_title="Walmart Sales Analytics", page_icon="🛒", layout="wide")
+
+ACCENT, GOLD, GREEN = "#3b82f6", "#f59e0b", "#10b981"
+REQUIRED = ["Store", "Date", "Weekly_Sales", "Holiday_Flag", "Temperature", "Fuel_Price", "CPI", "Unemployment"]
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / "walmart_model.joblib"
+
+
+@st.cache_data
+def load_data():
+    """Find the first CSV in this folder that has the Walmart columns."""
+    for path in sorted(BASE_DIR.glob("*.csv")):
+        try:
+            df = pd.read_csv(path, encoding="utf-8-sig")
+        except (pd.errors.EmptyDataError, pd.errors.ParserError, OSError):
+            continue
+        df.columns = df.columns.str.strip()
+        if all(c in df.columns for c in REQUIRED):
+            df["Date"] = pd.to_datetime(df["Date"], format="%d-%m-%Y", errors="coerce")
+            df = df.dropna(subset=["Date"])
+            if not df.empty:
+                return df, path.name
+    return None, None
+
+
+@st.cache_resource
+def load_model():
+    if not MODEL_PATH.exists():
+        return None, f"Model file not found: {MODEL_PATH}"
+    try:
+        bundle = joblib.load(MODEL_PATH)
+        if not isinstance(bundle, dict) or "model" not in bundle or "features" not in bundle:
+            return None, "Model file has an invalid format."
+        return bundle, None
+    except Exception as exc:
+        return None, f"Could not load model ({type(exc).__name__}: {exc})"
+
+
+def style(fig, title):
+    fig.update_layout(
+        title=title, template="plotly_dark", height=340,
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        margin=dict(l=10, r=10, t=50, b=10),
+    )
+    return fig
+
+
+df, data_file = load_data()
+if df is None:
+    st.error("No Walmart sales CSV found in this folder. Copy Walmart_Sales.csv here and restart the app.")
+    st.stop()
+st.sidebar.caption(f"Data file: {data_file}")
+
+st.sidebar.header("Navigation")
+page = st.sidebar.radio("Page", ["Dashboard", "Forecast"], label_visibility="collapsed")
+
+# ---------- Dashboard ----------
+if page == "Dashboard":
+    st.sidebar.header("Filters")
+    all_stores = sorted(df["Store"].unique())
+    stores = st.sidebar.multiselect("Stores", all_stores, default=all_stores)
+    dr = st.sidebar.date_input("Date range", value=(df["Date"].min().date(), df["Date"].max().date()))
+    start, end = (dr[0], dr[1]) if isinstance(dr, (tuple, list)) and len(dr) == 2 else (df["Date"].min().date(), df["Date"].max().date())
+
+    f = df[df["Store"].isin(stores) & df["Date"].between(pd.Timestamp(start), pd.Timestamp(end))]
+    if f.empty:
+        st.warning("No data for the selected filters.")
+        st.stop()
+
+    hol = f[f["Holiday_Flag"] == 1]["Weekly_Sales"].mean()
+    reg = f[f["Holiday_Flag"] == 0]["Weekly_Sales"].mean()
+    uplift = f"{(hol / reg - 1) * 100:+.1f}%" if pd.notna(hol) and pd.notna(reg) and reg != 0 else "N/A"
+
+    st.title("Walmart Sales Analytics")
+    st.caption(f"{f['Store'].nunique()} stores · {f['Date'].nunique()} weeks · "
+               f"{f['Date'].min():%b %Y} to {f['Date'].max():%b %Y}")
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Total Sales", f"${f['Weekly_Sales'].sum() / 1e9:,.2f}B")
+    k2.metric("Avg Weekly Sales per Store", f"${f['Weekly_Sales'].mean() / 1e3:,.0f}K")
+    k3.metric("Holiday Week Uplift", uplift)
+    k4.metric("Stores Selected", f"{f['Store'].nunique()}")
+
+    weekly = f.groupby("Date")["Weekly_Sales"].sum().reset_index()
+    holiday_weeks = weekly[weekly["Date"].isin(f[f["Holiday_Flag"] == 1]["Date"])]
+    fig = px.line(weekly, x="Date", y="Weekly_Sales")
+    fig.update_traces(line_color=ACCENT)
+    fig.add_scatter(x=holiday_weeks["Date"], y=holiday_weeks["Weekly_Sales"], mode="markers",
+                    name="Holiday week", marker=dict(color=GOLD, size=9))
+    st.plotly_chart(style(fig, "Total Weekly Sales (holiday weeks marked)"), use_container_width=True)
+
+    c1, c2 = st.columns(2)
+    top = f.groupby("Store")["Weekly_Sales"].mean().nlargest(10).reset_index()
+    top["Store"] = top["Store"].astype(str)
+    fig = px.bar(top, x="Weekly_Sales", y="Store", orientation="h")
+    fig.update_traces(marker_color=ACCENT).update_yaxes(categoryorder="total ascending")
+    c1.plotly_chart(style(fig, "Top 10 Stores by Avg Weekly Sales"), use_container_width=True)
+
+    monthly = f.assign(M=f["Date"].dt.month).groupby("M")["Weekly_Sales"].mean().reset_index()
+    monthly["Month"] = monthly["M"].map(lambda i: calendar.month_abbr[i])
+    fig = px.bar(monthly, x="Month", y="Weekly_Sales")
+    fig.update_traces(marker_color=GREEN)
+    c2.plotly_chart(style(fig, "Avg Weekly Sales by Month"), use_container_width=True)
+
+    c3, c4 = st.columns(2)
+    holiday_df = pd.DataFrame({"Type": ["Holiday week", "Regular week"], "Avg Sales": [hol, reg]})
+    fig = px.bar(holiday_df, x="Type", y="Avg Sales", color="Type", color_discrete_sequence=[GOLD, ACCENT])
+    c3.plotly_chart(style(fig, "Holiday vs Regular Weeks"), use_container_width=True)
+
+    cols = ["Weekly_Sales", "Temperature", "Fuel_Price", "CPI", "Unemployment"]
+    fig = px.imshow(f[cols].corr().round(2), text_auto=True, zmin=-1, zmax=1, color_continuous_scale="RdBu_r")
+    c4.plotly_chart(style(fig, "Correlation with Weekly Sales"), use_container_width=True)
+
+    with st.expander("View filtered data"):
+        st.dataframe(f, use_container_width=True, hide_index=True)
+
+# ---------- Forecast ----------
+else:
+    st.title("Weekly Sales Forecast")
+    bundle, model_error = load_model()
+    if model_error:
+        st.error(model_error)
+        st.caption("Restore the previous model from SalesVision-undo/walmart_model.joblib.original or run `python train.py`.")
+        st.stop()
+    st.caption(f"Random Forest model · typical error about {bundle['mape']}% on 2012 test data")
+
+    store = int(st.selectbox("Store", sorted(df["Store"].unique())))
+    store_df = df[df["Store"] == store]
+
+    a, b = st.columns(2)
+    week_date = a.date_input("Week date", value=(df["Date"].max() + pd.Timedelta(days=7)).date())
+    holiday = b.checkbox("Holiday week")
+
+    e1, e2, e3, e4 = st.columns(4)
+    temp = e1.number_input("Temperature (°F)", value=float(store_df["Temperature"].median()))
+    fuel = e2.number_input("Fuel price ($)", value=float(store_df["Fuel_Price"].median()))
+    cpi = e3.number_input("CPI", value=float(store_df["CPI"].median()))
+    unemp = e4.number_input("Unemployment (%)", value=float(store_df["Unemployment"].median()))
+
+    if st.button("Predict weekly sales", type="primary"):
+        ts = pd.Timestamp(week_date)
+        X = pd.DataFrame([{
+            "Store": store, "Holiday_Flag": int(holiday), "Temperature": temp, "Fuel_Price": fuel,
+            "CPI": cpi, "Unemployment": unemp, "Month": ts.month, "Week": int(ts.isocalendar().week),
+        }])[bundle["features"]]
+        pred = float(bundle["model"].predict(X)[0])
+        avg = store_df["Weekly_Sales"].mean()
+
+        m1, m2 = st.columns(2)
+        m1.metric("Predicted Weekly Sales", f"${pred:,.0f}")
+        m2.metric("Store's Historical Average", f"${avg:,.0f}", f"{(pred / avg - 1) * 100:+.1f}%")
+
+        hist = store_df.sort_values("Date")
+        fig = px.line(hist, x="Date", y="Weekly_Sales")
+        fig.update_traces(line_color=ACCENT)
+        fig.add_scatter(x=[ts], y=[pred], mode="markers", name="Prediction",
+                        marker=dict(color=GOLD, size=12))
+        st.plotly_chart(style(fig, f"Store {store}: History and Prediction"), use_container_width=True)
+        st.caption("Predictions are estimates. Actual sales can differ by the typical error shown above.")
