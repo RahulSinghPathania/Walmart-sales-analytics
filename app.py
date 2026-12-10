@@ -15,64 +15,11 @@ from sklearn.ensemble import RandomForestRegressor
 
 st.set_page_config(page_title="Walmart Sales Analytics", page_icon="🛒", layout="wide")
 
-ACCENT, GOLD, GREEN = "#2563eb", "#f59e0b", "#10b981"
+ACCENT, GOLD, GREEN = "#3b82f6", "#f59e0b", "#10b981"
 REQUIRED = ["Store", "Date", "Weekly_Sales", "Holiday_Flag", "Temperature", "Fuel_Price", "CPI", "Unemployment"]
 FEATURES = ["Store", "Holiday_Flag", "Temperature", "Fuel_Price", "CPI", "Unemployment", "Month", "Week"]
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "walmart_model.joblib"
-
-
-st.markdown("""
-<style>
-@keyframes fadeUp {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes softGlow {
-  0%, 100% { box-shadow: 0 8px 24px rgba(37,99,235,.10); }
-  50% { box-shadow: 0 10px 30px rgba(37,99,235,.22); }
-}
-[data-testid="stAppViewContainer"] {
-  background: linear-gradient(135deg, #eff6ff 0%, #faf5ff 50%, #ecfdf5 100%);
-}
-[data-testid="stHeader"] { background: transparent; }
-[data-testid="stSidebar"] {
-  background: linear-gradient(180deg, #ffffff 0%, #eff6ff 100%);
-  border-right: 1px solid #dbeafe;
-}
-[data-testid="stMetric"] {
-  background: linear-gradient(135deg, #ffffff, #f8fafc);
-  border: 1px solid #dbeafe;
-  border-left: 5px solid #2563eb;
-  border-radius: 16px;
-  padding: 16px;
-  animation: fadeUp .45s ease-out both, softGlow 3s ease-in-out infinite;
-}
-[data-testid="stMetricLabel"] { color: #475569 !important; font-weight: 600; }
-[data-testid="stMetricValue"] { color: #1e293b !important; }
-[data-testid="stPlotlyChart"] {
-  background: rgba(255,255,255,.88);
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 8px;
-  animation: fadeUp .55s ease-out both;
-}
-[data-testid="stDataFrame"] { border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
-.stButton > button {
-  border-radius: 12px;
-  border: 0;
-  background: linear-gradient(135deg, #2563eb, #7c3aed);
-  color: white;
-  min-height: 44px;
-  font-weight: 700;
-  transition: all .20s ease;
-}
-.stButton > button:hover { transform: translateY(-2px) scale(1.01); box-shadow: 0 10px 24px rgba(124,58,237,.25); }
-[data-testid="stRadio"] { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px; }
-[data-testid="stTitle"] { color: #1e3a8a; letter-spacing: -.02em; }
-hr { border-color: #e2e8f0; }
-</style>
-""", unsafe_allow_html=True)
 
 
 @st.cache_data
@@ -127,6 +74,8 @@ def load_model():
         return rebuild_forecast_model(), None
     except Exception as saved_model_error:
         try:
+            # Refit with the scikit-learn version installed on Streamlit instead
+            # of relying on a version-sensitive serialized tree model.
             return rebuild_forecast_model(), None
         except Exception as rebuild_error:
             return None, (
@@ -137,8 +86,8 @@ def load_model():
 
 def style(fig, title):
     fig.update_layout(
-        title=title, template="plotly", height=340,
-        paper_bgcolor="rgba(255,255,255,0)", plot_bgcolor="rgba(255,255,255,0)",
+        title=title, template="plotly_dark", height=340,
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         margin=dict(l=10, r=10, t=50, b=10),
     )
     return fig
