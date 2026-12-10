@@ -7,14 +7,17 @@ import calendar
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from sklearn.ensemble import RandomForestRegressor
 
 st.set_page_config(page_title="Walmart Sales Analytics", page_icon="🛒", layout="wide")
 
 ACCENT, GOLD, GREEN = "#3b82f6", "#f59e0b", "#10b981"
 REQUIRED = ["Store", "Date", "Weekly_Sales", "Holiday_Flag", "Temperature", "Fuel_Price", "CPI", "Unemployment"]
+FEATURES = ["Store", "Holiday_Flag", "Temperature", "Fuel_Price", "CPI", "Unemployment", "Month", "Week"]
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "walmart_model.joblib"
 
@@ -36,17 +39,47 @@ def load_data():
     return None, None
 
 
+def train_compatible_model():
+    """Build a model with the installed scikit-learn when a saved pickle is incompatible."""
+    df, _ = load_data()
+    if df is None:
+        raise ValueError("No valid Walmart sales CSV is available to rebuild the forecast model.")
+
+    df = df.copy()
+    df["Month"] = df["Date"].dt.month
+    df["Week"] = df["Date"].dt.isocalendar().week.astype(int)
+    train = df[df["Date"] < "2012-01-01"]
+    test = df[df["Date"] >= "2012-01-01"]
+    if train.empty or test.empty:
+        raise ValueError("The sales data needs records before and during 2012 to rebuild the forecast model.")
+
+    params = dict(n_estimators=200, min_samples_leaf=3, random_state=42, n_jobs=-1)
+    test_model = RandomForestRegressor(**params).fit(train[FEATURES], train["Weekly_Sales"])
+    test_pred = test_model.predict(test[FEATURES])
+    mape = float(np.mean(np.abs((test["Weekly_Sales"] - test_pred) / test["Weekly_Sales"])) * 100)
+    model = RandomForestRegressor(**params).fit(df[FEATURES], df["Weekly_Sales"])
+    return {"model": model, "features": FEATURES, "mape": round(mape, 1)}
+
+
 @st.cache_resource
 def load_model():
     if not MODEL_PATH.exists():
-        return None, f"Model file not found: {MODEL_PATH}"
+        try:
+            return train_compatible_model(), None
+        except Exception as exc:
+            return None, f"Could not build forecast model ({type(exc).__name__}: {exc})"
     try:
         bundle = joblib.load(MODEL_PATH)
         if not isinstance(bundle, dict) or "model" not in bundle or "features" not in bundle:
-            return None, "Model file has an invalid format."
+            raise ValueError("Model file has an invalid format.")
         return bundle, None
-    except Exception as exc:
-        return None, f"Could not load model ({type(exc).__name__}: {exc})"
+    except Exception:
+        # Pickled scikit-learn estimators can break across versions. Refit for
+        # Forecast in the current environment; don't alter the saved artifact or dashboard.
+        try:
+            return train_compatible_model(), None
+        except Exception as exc:
+            return None, f"Could not load or rebuild forecast model ({type(exc).__name__}: {exc})"
 
 
 def style(fig, title):
@@ -133,7 +166,6 @@ else:
     bundle, model_error = load_model()
     if model_error:
         st.error(model_error)
-        st.caption("Restore the previous model from SalesVision-undo/walmart_model.joblib.original or run `python train.py`.")
         st.stop()
     st.caption(f"Random Forest model · typical error about {bundle['mape']}% on 2012 test data")
 
