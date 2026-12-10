@@ -99,17 +99,6 @@ Plotly	Interactive Visualizations
 Scikit-learn	Machine Learning
 Random Forest	Sales Forecasting
 Joblib	Model Serialization
-📁 Project Structure
-text
-Walmart-sales-analytics/
-│
-├── app.py
-├── train.py
-├── Walmart_Sales.csv
-├── walmart_model.joblib
-├── requirements.txt
-├── config.toml
-└── README.md
 
 ⚙️ Installation & Setup
 1. Clone the Repository
