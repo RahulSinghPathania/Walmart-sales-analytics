@@ -15,7 +15,7 @@ from sklearn.ensemble import RandomForestRegressor
 
 st.set_page_config(page_title="Walmart Sales Analytics", page_icon="🛒", layout="wide")
 
-ACCENT, GOLD, GREEN = "#3b82f6", "#f59e0b", "#10b981"
+ACCENT, GOLD, GREEN = "#2563eb", "#f59e0b", "#10b981"
 REQUIRED = ["Store", "Date", "Weekly_Sales", "Holiday_Flag", "Temperature", "Fuel_Price", "CPI", "Unemployment"]
 FEATURES = ["Store", "Holiday_Flag", "Temperature", "Fuel_Price", "CPI", "Unemployment", "Month", "Week"]
 BASE_DIR = Path(__file__).resolve().parent
@@ -25,27 +25,52 @@ MODEL_PATH = BASE_DIR / "walmart_model.joblib"
 st.markdown("""
 <style>
 @keyframes fadeUp {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
 }
-@keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 0 rgba(59,130,246,0); }
-  50% { box-shadow: 0 0 18px rgba(59,130,246,.28); }
+@keyframes softGlow {
+  0%, 100% { box-shadow: 0 8px 24px rgba(37,99,235,.10); }
+  50% { box-shadow: 0 10px 30px rgba(37,99,235,.22); }
 }
-[data-testid="stAppViewContainer"] { background: radial-gradient(circle at top right, #172554 0%, #0b1120 42%, #080c16 100%); }
+[data-testid="stAppViewContainer"] {
+  background: linear-gradient(135deg, #eff6ff 0%, #faf5ff 50%, #ecfdf5 100%);
+}
 [data-testid="stHeader"] { background: transparent; }
-[data-testid="stSidebar"] { background: linear-gradient(180deg, rgba(15,23,42,.98), rgba(8,12,22,.98)); border-right: 1px solid rgba(148,163,184,.12); }
-[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { color: #dbeafe; }
-[data-testid="stMetric"] { background: linear-gradient(145deg, rgba(30,41,59,.92), rgba(15,23,42,.92)); border: 1px solid rgba(148,163,184,.14); border-radius: 16px; padding: 16px; animation: fadeUp .55s ease-out both; }
-[data-testid="stMetricLabel"] { color: #94a3b8 !important; }
-[data-testid="stMetricValue"] { color: #f8fafc !important; }
-[data-testid="stPlotlyChart"] { border: 1px solid rgba(148,163,184,.10); border-radius: 16px; background: rgba(15,23,42,.62); padding: 8px; animation: fadeUp .65s ease-out both; }
-[data-testid="stDataFrame"] { border: 1px solid rgba(148,163,184,.12); border-radius: 12px; overflow: hidden; }
-.stButton > button { border-radius: 12px; border: 1px solid rgba(96,165,250,.55); background: linear-gradient(135deg, #2563eb, #3b82f6); color: white; min-height: 44px; font-weight: 700; transition: all .22s ease; }
-.stButton > button:hover { transform: translateY(-2px); border-color: #93c5fd; animation: pulseGlow 1.4s ease-in-out infinite; }
-[data-testid="stRadio"] { background: rgba(30,41,59,.45); border-radius: 12px; padding: 8px; }
-[data-testid="stTitle"] { color: #f8fafc; letter-spacing: -.02em; }
-hr { border-color: rgba(148,163,184,.12); }
+[data-testid="stSidebar"] {
+  background: linear-gradient(180deg, #ffffff 0%, #eff6ff 100%);
+  border-right: 1px solid #dbeafe;
+}
+[data-testid="stMetric"] {
+  background: linear-gradient(135deg, #ffffff, #f8fafc);
+  border: 1px solid #dbeafe;
+  border-left: 5px solid #2563eb;
+  border-radius: 16px;
+  padding: 16px;
+  animation: fadeUp .45s ease-out both, softGlow 3s ease-in-out infinite;
+}
+[data-testid="stMetricLabel"] { color: #475569 !important; font-weight: 600; }
+[data-testid="stMetricValue"] { color: #1e293b !important; }
+[data-testid="stPlotlyChart"] {
+  background: rgba(255,255,255,.88);
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 8px;
+  animation: fadeUp .55s ease-out both;
+}
+[data-testid="stDataFrame"] { border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+.stButton > button {
+  border-radius: 12px;
+  border: 0;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: white;
+  min-height: 44px;
+  font-weight: 700;
+  transition: all .20s ease;
+}
+.stButton > button:hover { transform: translateY(-2px) scale(1.01); box-shadow: 0 10px 24px rgba(124,58,237,.25); }
+[data-testid="stRadio"] { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px; }
+[data-testid="stTitle"] { color: #1e3a8a; letter-spacing: -.02em; }
+hr { border-color: #e2e8f0; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -112,8 +137,8 @@ def load_model():
 
 def style(fig, title):
     fig.update_layout(
-        title=title, template="plotly_dark", height=340,
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        title=title, template="plotly", height=340,
+        paper_bgcolor="rgba(255,255,255,0)", plot_bgcolor="rgba(255,255,255,0)",
         margin=dict(l=10, r=10, t=50, b=10),
     )
     return fig
