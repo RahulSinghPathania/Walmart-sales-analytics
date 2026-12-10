@@ -7,14 +7,17 @@ import calendar
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from sklearn.ensemble import RandomForestRegressor
 
 st.set_page_config(page_title="Walmart Sales Analytics", page_icon="🛒", layout="wide")
 
 ACCENT, GOLD, GREEN = "#3b82f6", "#f59e0b", "#10b981"
 REQUIRED = ["Store", "Date", "Weekly_Sales", "Holiday_Flag", "Temperature", "Fuel_Price", "CPI", "Unemployment"]
+FEATURES = ["Store", "Holiday_Flag", "Temperature", "Fuel_Price", "CPI", "Unemployment", "Month", "Week"]
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "walmart_model.joblib"
 
@@ -36,17 +39,49 @@ def load_data():
     return None, None
 
 
+def rebuild_forecast_model():
+    """Train a fresh model when the saved joblib is incompatible with this runtime."""
+    data, _ = load_data()
+    if data is None:
+        raise ValueError("A valid Walmart sales CSV is required to rebuild the forecast model.")
+
+    data = data.copy()
+    data["Month"] = data["Date"].dt.month
+    data["Week"] = data["Date"].dt.isocalendar().week.astype(int)
+    train = data[data["Date"] < "2012-01-01"]
+    test = data[data["Date"] >= "2012-01-01"]
+    params = {"n_estimators": 200, "min_samples_leaf": 3, "random_state": 42, "n_jobs": -1}
+
+    if train.empty or test.empty:
+        raise ValueError("The dataset must include records before and during 2012 to calculate forecast accuracy.")
+
+    validation_model = RandomForestRegressor(**params).fit(train[FEATURES], train["Weekly_Sales"])
+    predictions = validation_model.predict(test[FEATURES])
+    mape = float(np.mean(np.abs((test["Weekly_Sales"] - predictions) / test["Weekly_Sales"])) * 100)
+    model = RandomForestRegressor(**params).fit(data[FEATURES], data["Weekly_Sales"])
+    return {"model": model, "features": FEATURES, "mape": round(mape, 1)}
+
+
 @st.cache_resource
 def load_model():
-    if not MODEL_PATH.exists():
-        return None, f"Model file not found: {MODEL_PATH}"
+    """Load the saved estimator, or rebuild it if its pickle cannot load here."""
     try:
-        bundle = joblib.load(MODEL_PATH)
-        if not isinstance(bundle, dict) or "model" not in bundle or "features" not in bundle:
-            return None, "Model file has an invalid format."
-        return bundle, None
-    except Exception as exc:
-        return None, f"Could not load model ({type(exc).__name__}: {exc})"
+        if MODEL_PATH.exists():
+            bundle = joblib.load(MODEL_PATH)
+            if not isinstance(bundle, dict) or "model" not in bundle or "features" not in bundle:
+                raise ValueError("The saved model bundle has an invalid format.")
+            return bundle, None
+        return rebuild_forecast_model(), None
+    except Exception as saved_model_error:
+        try:
+            # Refit with the scikit-learn version installed on Streamlit instead
+            # of relying on a version-sensitive serialized tree model.
+            return rebuild_forecast_model(), None
+        except Exception as rebuild_error:
+            return None, (
+                f"Could not load the saved model ({type(saved_model_error).__name__}: {saved_model_error}) "
+                f"or rebuild it ({type(rebuild_error).__name__}: {rebuild_error})."
+            )
 
 
 def style(fig, title):
@@ -133,7 +168,6 @@ else:
     bundle, model_error = load_model()
     if model_error:
         st.error(model_error)
-        st.caption("Restore the previous model from SalesVision-undo/walmart_model.joblib.original or run `python train.py`.")
         st.stop()
     st.caption(f"Random Forest model · typical error about {bundle['mape']}% on 2012 test data")
 
