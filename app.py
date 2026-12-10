@@ -22,6 +22,34 @@ BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "walmart_model.joblib"
 
 
+st.markdown("""
+<style>
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 0 rgba(59,130,246,0); }
+  50% { box-shadow: 0 0 18px rgba(59,130,246,.28); }
+}
+[data-testid="stAppViewContainer"] { background: radial-gradient(circle at top right, #172554 0%, #0b1120 42%, #080c16 100%); }
+[data-testid="stHeader"] { background: transparent; }
+[data-testid="stSidebar"] { background: linear-gradient(180deg, rgba(15,23,42,.98), rgba(8,12,22,.98)); border-right: 1px solid rgba(148,163,184,.12); }
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { color: #dbeafe; }
+[data-testid="stMetric"] { background: linear-gradient(145deg, rgba(30,41,59,.92), rgba(15,23,42,.92)); border: 1px solid rgba(148,163,184,.14); border-radius: 16px; padding: 16px; animation: fadeUp .55s ease-out both; }
+[data-testid="stMetricLabel"] { color: #94a3b8 !important; }
+[data-testid="stMetricValue"] { color: #f8fafc !important; }
+[data-testid="stPlotlyChart"] { border: 1px solid rgba(148,163,184,.10); border-radius: 16px; background: rgba(15,23,42,.62); padding: 8px; animation: fadeUp .65s ease-out both; }
+[data-testid="stDataFrame"] { border: 1px solid rgba(148,163,184,.12); border-radius: 12px; overflow: hidden; }
+.stButton > button { border-radius: 12px; border: 1px solid rgba(96,165,250,.55); background: linear-gradient(135deg, #2563eb, #3b82f6); color: white; min-height: 44px; font-weight: 700; transition: all .22s ease; }
+.stButton > button:hover { transform: translateY(-2px); border-color: #93c5fd; animation: pulseGlow 1.4s ease-in-out infinite; }
+[data-testid="stRadio"] { background: rgba(30,41,59,.45); border-radius: 12px; padding: 8px; }
+[data-testid="stTitle"] { color: #f8fafc; letter-spacing: -.02em; }
+hr { border-color: rgba(148,163,184,.12); }
+</style>
+""", unsafe_allow_html=True)
+
+
 @st.cache_data
 def load_data():
     """Find the first CSV in this folder that has the Walmart columns."""
@@ -74,8 +102,6 @@ def load_model():
         return rebuild_forecast_model(), None
     except Exception as saved_model_error:
         try:
-            # Refit with the scikit-learn version installed on Streamlit instead
-            # of relying on a version-sensitive serialized tree model.
             return rebuild_forecast_model(), None
         except Exception as rebuild_error:
             return None, (
